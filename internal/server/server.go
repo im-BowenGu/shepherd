@@ -234,6 +234,15 @@ func (s *Server) bringUp() {
 	// that: write the same report there too.
 	s.announce(report.Render())
 
+	// Deployed dirty delta: give the rbc-visiond sidecar a short head start
+	// before user code (and its libcamera/IPA pipeline) is launched. The
+	// appliance logs which path was taken but does not otherwise branch.
+	if run.WaitForVisiond(5 * time.Second) {
+		log.Printf("vision: the rbc-visiond sidecar is up")
+	} else {
+		log.Printf("vision: no sidecar, the robot library will drive the camera")
+	}
+
 	// Match the legacy shepherd: start user code as soon as the server is up,
 	// so a USB stick's main.py (or uploaded code) runs and keeps the PiLow
 	// MCU alive without waiting for the start button.
@@ -258,11 +267,12 @@ func (s *Server) bringUp() {
 	case "file":
 		log.Printf("camera: using file transport (%s)", s.cfg.CameraImagePath)
 	default:
+		// Deployed dirty delta: the "shared memory unavailable" diagnostic
+		// was dropped; a failed open simply leaves the file transport in
+		// place as the primary source.
 		if src, err := ws.NewSHMSource(s.cfg.CameraSHMName); err == nil {
 			s.camStream.SetPrimary(src)
 			log.Printf("camera: using shared memory transport (%s)", s.cfg.CameraSHMName)
-		} else {
-			log.Printf("camera: shared memory unavailable (%v), falling back to file", err)
 		}
 	}
 

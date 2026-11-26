@@ -91,6 +91,11 @@ func (m *Manager) StartUserCode() error {
 	}
 	m.mu.Unlock()
 
+	// Deployed dirty delta: before spawning user code, clear any stale
+	// raspberrypi_ipa_proxy helper left behind by an earlier process. It
+	// holds the IPA camera pipeline and would make libcamera acquisition fail.
+	reapStaleCameraProxies()
+
 	entrypoint := filepath.Join(m.cfg.UserCodePath, m.cfg.UserCodeEntrypoint)
 
 	if err := os.MkdirAll(filepath.Dir(m.cfg.OutputFilePath), 0755); err != nil {
@@ -281,6 +286,11 @@ func (m *Manager) Reap(reason string) {
 	// Signal the whole process group (negative pid) so any children the user
 	// code spawned are killed too, not just the direct python3 process.
 	signalGroup(m.cmd.Process.Pid, syscall.SIGTERM)
+
+	// Deployed dirty delta: the camera helper can survive a process-group
+	// TERM (it is a separate binary started via the robot library). Reap it
+	// here as well as on startup so the next round can open the camera.
+	reapStaleCameraProxies()
 
 	if cmdWait != nil {
 		select {
